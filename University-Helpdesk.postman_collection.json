@@ -1,0 +1,959 @@
+{
+  "info": {
+    "name": "University Helpdesk REST API",
+    "description": "RESTful JSON web service for the University Helpdesk Ticket Management System (IS 7108 Web Service Technology group project).\n\n**How to use**\n1. Start the app (`php artisan serve`) and MySQL (XAMPP). Check that the `base_url` collection variable matches your server.\n2. Use the Postman desktop app so cookies are kept between requests.\n3. Run the folders in order (or click **Run collection**). Test scripts store the new ticket id, ticket number and CSRF token in collection variables automatically.\n\n**Authentication**: public endpoints need no login. Admin endpoints use the same session as the website: folder 2 logs in as the admin (username `admin`) and captures the CSRF token, which is then sent in the `X-CSRF-TOKEN` header.\n\n**Status codes demonstrated**: 200 OK, 201 Created, 204 No Content, 401 Unauthorized, 404 Not Found, 422 Unprocessable Content.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin"
+    },
+    {
+      "key": "admin_password",
+      "value": "456@admin"
+    },
+    {
+      "key": "csrf_token",
+      "value": ""
+    },
+    {
+      "key": "ticket_id",
+      "value": ""
+    },
+    {
+      "key": "ticket_reference",
+      "value": ""
+    },
+    {
+      "key": "requester_email",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Public endpoints (no login)",
+      "description": "Used by students on the public helpdesk page.",
+      "item": [
+        {
+          "name": "Create a ticket (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Ticket starts as open', () => pm.expect(body.data.status).to.eql('open'));",
+                  "pm.collectionVariables.set('ticket_id', body.data.id);",
+                  "pm.collectionVariables.set('ticket_reference', body.data.reference);",
+                  "pm.collectionVariables.set('requester_email', body.data.requester_email);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requester_name\": \"Postman Demo Student\",\n  \"requester_email\": \"postman.demo@university.ac.lk\",\n  \"category\": \"technical\",\n  \"priority\": \"high\",\n  \"subject\": \"Cannot log in to the LMS from the library\",\n  \"description\": \"The LMS login page keeps returning to the sign-in screen when I use the library computers.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ]
+            },
+            "description": "Creates a ticket. The response is the new ticket as JSON with a 201 Created status."
+          }
+        },
+        {
+          "name": "Create a ticket with invalid data (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422 Unprocessable Content', () => pm.response.to.have.status(422));",
+                  "pm.test('Field errors are returned', () => pm.expect(pm.response.json().errors).to.have.property('requester_email'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requester_name\": \"A\",\n  \"requester_email\": \"not-an-email\",\n  \"category\": \"unknown\",\n  \"subject\": \"Hi\",\n  \"description\": \"Too short\",\n  \"priority\": \"critical\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ]
+            },
+            "description": "Shows server-side validation: Laravel returns 422 with an error message for each invalid field."
+          }
+        },
+        {
+          "name": "Track a ticket (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Replies are included', () => pm.expect(pm.response.json().data.comments).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/track?reference={{ticket_reference}}&email={{requester_email}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "track"
+              ],
+              "query": [
+                {
+                  "key": "reference",
+                  "value": "{{ticket_reference}}"
+                },
+                {
+                  "key": "email",
+                  "value": "{{requester_email}}"
+                }
+              ]
+            },
+            "description": "Public lookup. Returns the ticket and its staff replies only when both the ticket number and email match."
+          }
+        },
+        {
+          "name": "Track a ticket with the wrong email (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/track?reference={{ticket_reference}}&email=someone.else@university.ac.lk",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "track"
+              ],
+              "query": [
+                {
+                  "key": "reference",
+                  "value": "{{ticket_reference}}"
+                },
+                {
+                  "key": "email",
+                  "value": "someone.else@university.ac.lk"
+                }
+              ]
+            },
+            "description": "The ticket exists, but the email does not match, so the service responds 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Admin login",
+      "description": "Admin endpoints are protected by the Laravel session. These requests log in and capture the CSRF token.",
+      "item": [
+        {
+          "name": "Admin endpoint without logging in (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ]
+            },
+            "description": "Without an admin session the API refuses access with 401 Unauthorized."
+          }
+        },
+        {
+          "name": "Open login page (get CSRF token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const match = pm.response.text().match(/name=\"_token\" value=\"([^\"]+)\"/);",
+                  "pm.test('CSRF token found', () => pm.expect(match).to.not.be.null);",
+                  "pm.collectionVariables.set('csrf_token', match[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "login"
+              ]
+            },
+            "description": "Loads the login form and stores its CSRF token in the `csrf_token` variable."
+          }
+        },
+        {
+          "name": "Log in as admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const html = pm.response.text();",
+                  "pm.test('Logged in (dashboard returned)', () => pm.expect(html).to.include('Admin Dashboard'));",
+                  "const match = html.match(/name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "if (match) { pm.collectionVariables.set('csrf_token', match[1]); }"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "_token",
+                  "value": "{{csrf_token}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{admin_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "login"
+              ]
+            },
+            "description": "Submits the login form. Postman follows the redirect to the dashboard and keeps the session cookie."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Admin ticket management",
+      "description": "Requires the session from folder 2. Write requests send the `X-CSRF-TOKEN` header.",
+      "item": [
+        {
+          "name": "List tickets with filters (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated response', () => pm.expect(pm.response.json()).to.have.property('meta'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets?status=open&sort=created_at&direction=desc&per_page=5&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open"
+                },
+                {
+                  "key": "sort",
+                  "value": "created_at"
+                },
+                {
+                  "key": "direction",
+                  "value": "desc"
+                },
+                {
+                  "key": "per_page",
+                  "value": "5"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Paginated list. Also supports `search`, `category` and `priority`."
+          }
+        },
+        {
+          "name": "Search by ticket number (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Finds the new ticket', () => pm.expect(pm.response.json().data[0].reference).to.eql(pm.collectionVariables.get('ticket_reference')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets?search={{ticket_reference}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{ticket_reference}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ticket statistics (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "stats"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get one ticket (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update all fields (PUT 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Priority updated', () => pm.expect(pm.response.json().data.priority).to.eql('urgent'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf_token}}",
+                "description": "Required by Laravel for state-changing requests made with the admin session cookie."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requester_name\": \"Postman Demo Student\",\n  \"requester_email\": \"postman.demo@university.ac.lk\",\n  \"category\": \"technical\",\n  \"priority\": \"urgent\",\n  \"status\": \"open\",\n  \"subject\": \"Cannot log in to the LMS from the library\",\n  \"description\": \"Update: the problem also happens in computer lab 2, so the priority has been raised.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}"
+              ]
+            },
+            "description": "PUT replaces every editable field of the ticket."
+          }
+        },
+        {
+          "name": "Change status only (PATCH 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Status changed', () => pm.expect(pm.response.json().data.status).to.eql('in_progress'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf_token}}",
+                "description": "Required by Laravel for state-changing requests made with the admin session cookie."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}"
+              ]
+            },
+            "description": "PATCH updates only the fields that are sent."
+          }
+        },
+        {
+          "name": "Add a staff reply (POST nested 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf_token}}",
+                "description": "Required by Laravel for state-changing requests made with the admin session cookie."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Thank you. We have cleared the LMS session cache for your account. Please try logging in again.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}/comments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}",
+                "comments"
+              ]
+            },
+            "description": "Nested resource: creates a reply that belongs to the ticket. The requester sees it when tracking the ticket."
+          }
+        },
+        {
+          "name": "List staff replies (GET nested 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Reply listed', () => pm.expect(pm.response.json().data.length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}/comments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}",
+                "comments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Track the ticket again (public, now with reply)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Reply visible to requester', () => pm.expect(pm.response.json().data.comments.length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/track?reference={{ticket_reference}}&email={{requester_email}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "track"
+              ],
+              "query": [
+                {
+                  "key": "reference",
+                  "value": "{{ticket_reference}}"
+                },
+                {
+                  "key": "email",
+                  "value": "{{requester_email}}"
+                }
+              ]
+            },
+            "description": "The student now sees the new status and the staff reply."
+          }
+        },
+        {
+          "name": "Get a ticket that does not exist (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Clean JSON message', () => pm.expect(pm.response.json().message).to.eql('Ticket not found.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete the ticket (DELETE 204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf_token}}",
+                "description": "Required by Laravel for state-changing requests made with the admin session cookie."
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets",
+                "{{ticket_id}}"
+              ]
+            },
+            "description": "Deletes the demo ticket and its replies. 204 No Content has an empty body."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Log out",
+      "item": [
+        {
+          "name": "Log out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Back on the login page', () => pm.expect(pm.response.text()).to.include('Admin Login'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "_token",
+                  "value": "{{csrf_token}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin endpoint after logging out (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tickets"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
