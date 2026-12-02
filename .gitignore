@@ -27,3 +27,4 @@ yarn-error.log
 /.codex
 /.phpunit.result.cache
 commit-*.bat
+commit-*.sh
