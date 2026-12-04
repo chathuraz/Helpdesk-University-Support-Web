@@ -18,8 +18,9 @@ class TicketCommentResource extends JsonResource
             'body' => $this->body,
             'author_name' => $this->when(
                 $this->resource->relationLoaded('author'),
-                fn (): string => $this->author?->name ?? 'Helpdesk staff',
+                fn (): string => $this->author?->name ?? ($this->user_id === null ? 'Requester' : 'Helpdesk staff'),
             ),
+            'is_requester' => $this->user_id === null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

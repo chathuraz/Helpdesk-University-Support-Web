@@ -29,6 +29,7 @@ class UpdateTicketRequest extends FormRequest
             'description' => ['sometimes', 'required', 'string', 'min:20', 'max:3000'],
             'priority' => ['sometimes', 'required', Rule::enum(TicketPriority::class)],
             'status' => ['sometimes', 'required', Rule::enum(TicketStatus::class)],
+            'assigned_to' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
         ];
     }
 }

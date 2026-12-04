@@ -25,6 +25,11 @@ class TicketResource extends JsonResource
             'priority_label' => $this->priority->label(),
             'status' => $this->status->value,
             'status_label' => $this->status->label(),
+            'assigned_to' => $this->assigned_to,
+            'assignee' => $this->whenLoaded('assignee', fn (): ?array => $this->assignee ? [
+                'id' => $this->assignee->id,
+                'name' => $this->assignee->name,
+            ] : null),
             'comments_count' => $this->whenCounted('comments'),
             'comments' => TicketCommentResource::collection($this->whenLoaded('comments')),
             'resolved_at' => $this->resolved_at?->toIso8601String(),

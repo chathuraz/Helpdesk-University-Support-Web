@@ -129,7 +129,7 @@
                 <p>Choose a topic to start a ticket in the right category.</p>
             </div>
 
-            <div class="topic-grid">
+            <div class="topic-grid" id="topicGrid">
                 <button class="topic" type="button" data-category="technical">
                     <span class="topic-icon">
                         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="24" rx="2"/><path d="M2 39h44M18 33l-2 6M30 33l2 6"/><path d="M17 21a10 10 0 0 1 14 0M20.5 24.5a5 5 0 0 1 7 0"/><circle cx="24" cy="28" r="1"/></svg>
@@ -239,6 +239,21 @@
                         <li data-step="closed">Closed</li>
                     </ol>
                     <div id="trackDetails"></div>
+                    <form id="followUpForm" class="reply-form" novalidate style="margin-top: 1.25rem;">
+                        <div class="field">
+                            <label for="followup_body">Add a follow-up message</label>
+                            <textarea id="followup_body" name="body" rows="3" maxlength="2000"
+                                      placeholder="Share extra details or an update for the support team."></textarea>
+                            <p class="field-error" data-error-for="body" aria-live="polite"></p>
+                        </div>
+                        <div class="reply-actions">
+                            <span class="muted small">Sent as <code>POST /api/v1/tickets/follow-ups</code></span>
+                            <button class="btn btn-primary btn-sm" id="sendFollowUpButton" type="submit">
+                                <span class="button-label">Send Follow-up</span>
+                                <span class="button-spinner" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </form>
                     <details class="json-preview">
                         <summary>View JSON response</summary>
                         <p class="json-preview-line"><span class="method method-get">GET</span> <code id="trackRequestUrl"></code></p>
@@ -258,7 +273,7 @@
                 <a class="btn btn-outline" href="#new-ticket">Submit a Ticket</a>
             </div>
 
-            <div class="faq-list">
+            <div class="faq-list" id="faqList">
                 <details class="faq">
                     <summary>How do I choose the right priority?</summary>
                     <p>Use <strong>Urgent</strong> only when the issue stops you from attending an exam, submitting assessed work or accessing a critical service today. Use <strong>High</strong> for problems affecting your studies this week, <strong>Medium</strong> for most requests and <strong>Low</strong> for minor issues.</p>
@@ -305,6 +320,7 @@
                     <li><a href="#new-ticket">Submit a ticket</a></li>
                     <li><a href="#track">Track a ticket</a></li>
                     <li><a href="#faq">Frequently asked questions</a></li>
+                    <li><a href="{{ route('api.docs') }}">API reference</a></li>
                     <li><a href="{{ route('admin.login') }}">Staff login</a></li>
                 </ul>
             </div>

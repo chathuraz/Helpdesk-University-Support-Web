@@ -5,6 +5,7 @@
 @section('nav')
     <a href="#tickets">Ticket Queue</a>
     <a href="#service-activity">API Console</a>
+    <a href="{{ route('api.docs') }}" target="_blank" rel="noopener">API Docs</a>
     <a href="{{ route('helpdesk') }}" target="_blank" rel="noopener">View Site</a>
     <form method="POST" action="{{ route('admin.logout') }}" class="nav-form">
         @csrf
@@ -157,8 +158,13 @@
                     <tr><th scope="col">Method</th><th scope="col">Endpoint</th><th scope="col">Description</th><th scope="col">Access</th><th scope="col">Success</th></tr>
                 </thead>
                 <tbody>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/help-topics</code></td><td>List help topics for the public portal</td><td>Public</td><td><code>200</code></td></tr>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/faqs</code></td><td>List frequently asked questions</td><td>Public</td><td><code>200</code></td></tr>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/openapi.json</code></td><td>OpenAPI 3.0 service description</td><td>Public</td><td><code>200</code></td></tr>
                     <tr><td><span class="method method-post">POST</span></td><td><code>/tickets</code></td><td>Create a ticket</td><td>Public</td><td><code>201</code></td></tr>
-                    <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/track</code></td><td>Look up a ticket and its staff replies by ticket number and email</td><td>Public</td><td><code>200</code></td></tr>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/track</code></td><td>Look up a ticket and its replies by ticket number and email</td><td>Public</td><td><code>200</code></td></tr>
+                    <tr><td><span class="method method-post">POST</span></td><td><code>/tickets/follow-ups</code></td><td>Add a requester follow-up reply</td><td>Public</td><td><code>201</code></td></tr>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/staff</code></td><td>List assignable staff members</td><td>Admin</td><td><code>200</code></td></tr>
                     <tr><td><span class="method method-get">GET</span></td><td><code>/tickets</code></td><td>List tickets with search, filters, sorting and pagination</td><td>Admin</td><td><code>200</code></td></tr>
                     <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/stats</code></td><td>Ticket counts by status</td><td>Admin</td><td><code>200</code></td></tr>
                     <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/{id}</code></td><td>Retrieve a single ticket</td><td>Admin</td><td><code>200</code></td></tr>
@@ -167,6 +173,7 @@
                     <tr><td><span class="method method-delete">DELETE</span></td><td><code>/tickets/{id}</code></td><td>Delete a ticket and its replies</td><td>Admin</td><td><code>204</code></td></tr>
                     <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/{id}/comments</code></td><td>List staff replies on a ticket</td><td>Admin</td><td><code>200</code></td></tr>
                     <tr><td><span class="method method-post">POST</span></td><td><code>/tickets/{id}/comments</code></td><td>Add a staff reply (shown to the requester)</td><td>Admin</td><td><code>201</code></td></tr>
+                    <tr><td><span class="method method-get">GET</span></td><td><code>/tickets/{id}/events</code></td><td>List status, assignment and reply history</td><td>Admin</td><td><code>200</code></td></tr>
                 </tbody>
             </table>
         </div>
@@ -186,6 +193,18 @@
 
         <div class="modal-body" id="ticketViewPane">
             <div id="ticketDetailsView"></div>
+
+            <div class="field" style="margin-top: 1rem;">
+                <label for="ticketAssignee">Assigned staff</label>
+                <select id="ticketAssignee">
+                    <option value="">Unassigned</option>
+                </select>
+            </div>
+
+            <section class="replies" aria-labelledby="historyTitle" style="margin-top: 1rem;">
+                <h3 id="historyTitle">Status history</h3>
+                <ol class="reply-list" id="eventList" aria-live="polite"></ol>
+            </section>
 
             <section class="replies" aria-labelledby="repliesTitle">
                 <h3 id="repliesTitle">Replies to requester <span class="muted" id="replyCount"></span></h3>

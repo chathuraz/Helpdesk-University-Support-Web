@@ -67,17 +67,49 @@
         updateFormPreview();
     });
 
-    /* ---------- Help topics: pre-select a category and jump to the form ---------- */
+    /* ---------- Help topics & FAQs (GET /help-topics, GET /faqs) ---------- */
 
-    document.querySelectorAll('.topic[data-category]').forEach((topic) => {
-        topic.addEventListener('click', () => {
+    const topicGrid = $('topicGrid');
+    if (topicGrid) {
+        topicGrid.addEventListener('click', (event) => {
+            const topic = event.target.closest('.topic[data-category]');
+            if (!topic) return;
             const categorySelect = $('category');
             categorySelect.value = topic.dataset.category;
             categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
             $('new-ticket').scrollIntoView({ behavior: 'smooth', block: 'start' });
             setTimeout(() => $('requester_name').focus({ preventScroll: true }), 500);
         });
-    });
+
+        request('/help-topics').then(({ data }) => {
+            if (!Array.isArray(data) || !data.length) return;
+            const existingIcons = Object.fromEntries(
+                Array.from(topicGrid.querySelectorAll('.topic[data-category]')).map((el) => [
+                    el.dataset.category,
+                    el.querySelector('.topic-icon')?.innerHTML ?? '',
+                ]),
+            );
+            topicGrid.innerHTML = data.map((item) => `
+                <button class="topic" type="button" data-category="${escapeHtml(item.category)}">
+                    <span class="topic-icon">${existingIcons[item.category] ?? ''}</span>
+                    <span class="topic-title">${escapeHtml(item.title)}</span>
+                    <span class="topic-text">${escapeHtml(item.description)}</span>
+                    <span class="topic-link">Start a ticket →</span>
+                </button>`).join('');
+        }).catch(() => {});
+    }
+
+    const faqList = $('faqList');
+    if (faqList) {
+        request('/faqs').then(({ data }) => {
+            if (!Array.isArray(data) || !data.length) return;
+            faqList.innerHTML = data.map((faq) => `
+                <details class="faq">
+                    <summary>${escapeHtml(faq.question)}</summary>
+                    <p>${escapeHtml(faq.answer)}</p>
+                </details>`).join('');
+        }).catch(() => {});
+    }
 
     /* ---------- Track a ticket (GET) ---------- */
 
@@ -124,6 +156,8 @@
             </ol>
         </section>`;
 
+    let lastTracked = null;
+
     trackForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearFieldErrors(trackForm);
@@ -131,15 +165,15 @@
         $('trackResult').hidden = true;
 
         const button = $('trackButton');
-        const params = new URLSearchParams({
-            reference: trackForm.elements.reference.value.trim(),
-            email: trackForm.elements.email.value.trim(),
-        });
+        const reference = trackForm.elements.reference.value.trim();
+        const email = trackForm.elements.email.value.trim();
+        const params = new URLSearchParams({ reference, email });
         const path = `/tickets/track?${params.toString()}`;
         setButtonLoading(button, true);
 
         try {
             const response = await request(path);
+            lastTracked = { reference, email };
             renderTrackResult(response.data);
             $('trackRequestUrl').textContent = `/api/v1${path}`;
             $('trackJson').innerHTML = highlightJson(response);
@@ -155,6 +189,41 @@
             setButtonLoading(button, false);
         }
     });
+
+    const followUpForm = $('followUpForm');
+    if (followUpForm) {
+        followUpForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!lastTracked) return;
+            clearFieldErrors(followUpForm);
+
+            const button = $('sendFollowUpButton');
+            setButtonLoading(button, true);
+            try {
+                const response = await request('/tickets/follow-ups', {
+                    method: 'POST',
+                    body: {
+                        reference: lastTracked.reference,
+                        email: lastTracked.email,
+                        body: followUpForm.elements.body.value,
+                    },
+                });
+                followUpForm.reset();
+                showToast(response.message || 'Follow-up added.');
+                const refreshed = await request(`/tickets/track?${new URLSearchParams(lastTracked).toString()}`);
+                renderTrackResult(refreshed.data);
+                $('trackJson').innerHTML = highlightJson(refreshed);
+            } catch (error) {
+                if (error.status === 422) {
+                    applyFieldErrors(followUpForm, error.payload?.errors);
+                } else {
+                    showToast(error.message, 'error');
+                }
+            } finally {
+                setButtonLoading(button, false);
+            }
+        });
+    }
 
     updateFormPreview();
 })();

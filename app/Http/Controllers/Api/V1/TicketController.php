@@ -6,9 +6,11 @@ use App\Enums\TicketCategory;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreFollowUpRequest;
 use App\Http\Requests\StoreTicketRequest;
 use App\Http\Requests\TrackTicketRequest;
 use App\Http\Requests\UpdateTicketRequest;
+use App\Http\Resources\Api\V1\TicketCommentResource;
 use App\Http\Resources\Api\V1\TicketResource;
 use App\Models\Ticket;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,6 +36,7 @@ class TicketController extends Controller
         ]);
 
         $tickets = Ticket::query()
+            ->with('assignee')
             ->withCount('comments')
             ->search($validated['search'] ?? null)
             ->when(
@@ -66,7 +69,12 @@ class TicketController extends Controller
     {
         $ticket = Ticket::query()->create($request->validated());
 
-        return (new TicketResource($ticket))
+        $ticket->events()->create([
+            'type' => 'created',
+            'description' => 'Ticket submitted by requester.',
+        ]);
+
+        return (new TicketResource($ticket->load('assignee')))
             ->additional(['message' => 'Ticket created successfully.'])
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
@@ -78,7 +86,10 @@ class TicketController extends Controller
     public function track(TrackTicketRequest $request): TicketResource|JsonResponse
     {
         $ticket = Ticket::query()
-            ->with(['comments' => fn (HasMany $query) => $query->with('author')->oldest()->oldest('id')])
+            ->with([
+                'assignee',
+                'comments' => fn (HasMany $query) => $query->with('author')->oldest()->oldest('id'),
+            ])
             ->whereKey($request->ticketId())
             ->where('requester_email', $request->validated('email'))
             ->first();
@@ -92,15 +103,68 @@ class TicketController extends Controller
         return new TicketResource($ticket);
     }
 
+    public function followUp(StoreFollowUpRequest $request): JsonResponse
+    {
+        $ticket = Ticket::query()
+            ->whereKey($request->ticketId())
+            ->where('requester_email', $request->validated('email'))
+            ->first();
+
+        if ($ticket === null) {
+            return response()->json([
+                'message' => 'No ticket matches that ticket number and email address.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $comment = $ticket->comments()->create([
+            'user_id' => null,
+            'body' => $request->validated('body'),
+        ]);
+
+        $ticket->events()->create([
+            'type' => 'requester_reply',
+            'description' => 'Requester added a follow-up message.',
+        ]);
+
+        return (new TicketCommentResource($comment->load('author')))
+            ->additional(['message' => 'Follow-up added successfully.'])
+            ->response()
+            ->setStatusCode(Response::HTTP_CREATED);
+    }
+
     public function show(Ticket $ticket): TicketResource
     {
-        return new TicketResource($ticket);
+        return new TicketResource($ticket->load('assignee'));
     }
 
     public function update(UpdateTicketRequest $request, Ticket $ticket): JsonResponse
     {
+        $originalStatus = $ticket->status;
+        $originalAssignee = $ticket->assigned_to;
+
         $ticket->update($request->validated());
-        $ticket->refresh();
+        $ticket->refresh()->load('assignee');
+
+        if ($originalStatus !== $ticket->status) {
+            $ticket->events()->create([
+                'user_id' => $request->user()?->id,
+                'type' => 'status_changed',
+                'description' => "Status changed from {$originalStatus->label()} to {$ticket->status->label()}.",
+                'meta' => ['from' => $originalStatus->value, 'to' => $ticket->status->value],
+            ]);
+        }
+
+        if ($originalAssignee !== $ticket->assigned_to) {
+            $assigneeName = $ticket->assignee?->name ?? 'Unassigned';
+            $ticket->events()->create([
+                'user_id' => $request->user()?->id,
+                'type' => 'assigned',
+                'description' => $ticket->assignee
+                    ? "Assigned to {$assigneeName}."
+                    : 'Ticket unassigned.',
+                'meta' => ['assigned_to' => $ticket->assigned_to],
+            ]);
+        }
 
         return (new TicketResource($ticket))
             ->additional(['message' => 'Ticket updated successfully.'])

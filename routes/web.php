@@ -13,6 +13,10 @@ Route::get('/', function () {
     ]);
 })->name('helpdesk');
 
+Route::get('/api/docs', function () {
+    return view('api-docs');
+})->name('api.docs');
+
 Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::middleware('guest')->group(function (): void {
         Route::get('/login', [AuthController::class, 'create'])->name('login');
