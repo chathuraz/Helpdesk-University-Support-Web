@@ -28,6 +28,12 @@ class TicketCommentController extends Controller
         $comment->author()->associate($request->user());
         $comment->save();
 
+        $ticket->events()->create([
+            'user_id' => $request->user()?->id,
+            'type' => 'staff_reply',
+            'description' => 'Staff posted a reply.',
+        ]);
+
         return (new TicketCommentResource($comment->load('author')))
             ->additional(['message' => 'Reply added successfully.'])
             ->response()
