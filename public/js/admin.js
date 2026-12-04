@@ -441,6 +441,64 @@
         }
     };
 
+    const eventList = $('eventList');
+    const assigneeSelect = $('ticketAssignee');
+
+    const loadStaff = async () => {
+        if (!assigneeSelect) return;
+        try {
+            const { data } = await request('/staff');
+            const options = ['<option value="">Unassigned</option>']
+                .concat((data ?? []).map((member) => `<option value="${escapeHtml(member.id)}">${escapeHtml(member.name)}</option>`));
+            assigneeSelect.innerHTML = options.join('');
+            if (state.selectedTicket) {
+                assigneeSelect.value = state.selectedTicket.assigned_to ? String(state.selectedTicket.assigned_to) : '';
+            }
+        } catch {
+            // Leave default option if staff list fails to load.
+        }
+    };
+
+    const loadEvents = async (ticketId) => {
+        if (!eventList) return;
+        eventList.innerHTML = '<li class="reply-empty">Loading history…</li>';
+        try {
+            const { data } = await request(`/tickets/${ticketId}/events`);
+            eventList.innerHTML = data.length
+                ? data.map((ev) => `
+                    <li class="reply">
+                        <div class="reply-meta"><strong>${escapeHtml(ev.actor_name)}</strong><time>${escapeHtml(formatDateTime(ev.created_at))}</time></div>
+                        <p>${escapeHtml(ev.description)}</p>
+                    </li>`).join('')
+                : '<li class="reply-empty">No history recorded yet.</li>';
+        } catch (error) {
+            eventList.innerHTML = `<li class="reply-empty">${escapeHtml(error.message)}</li>`;
+        }
+    };
+
+    if (assigneeSelect) {
+        assigneeSelect.addEventListener('change', async () => {
+            if (!state.selectedTicket) return;
+            const value = assigneeSelect.value ? Number(assigneeSelect.value) : null;
+            assigneeSelect.disabled = true;
+            try {
+                const response = await request(`/tickets/${state.selectedTicket.id}`, {
+                    method: 'PATCH',
+                    body: { assigned_to: value },
+                });
+                state.selectedTicket = response.data;
+                await loadEvents(state.selectedTicket.id);
+                refreshTickets();
+                showToast(`${state.selectedTicket.reference}: Assignment updated.`);
+            } catch (error) {
+                assigneeSelect.value = state.selectedTicket.assigned_to ? String(state.selectedTicket.assigned_to) : '';
+                showToast(error.message, 'error');
+            } finally {
+                assigneeSelect.disabled = false;
+            }
+        });
+    }
+
     replyForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!state.selectedTicket) {
@@ -458,6 +516,7 @@
             });
             replyForm.reset();
             await loadReplies(state.selectedTicket.id);
+            loadEvents(state.selectedTicket.id);
             state.flashTicketId = state.selectedTicket.id;
             refreshTickets();
             showToast(`${state.selectedTicket.reference}: ${response.message}`);
@@ -497,7 +556,11 @@
             clearFieldErrors(replyForm);
             showTicketView();
             openDialog(ticketDialog);
+            if (assigneeSelect) {
+                assigneeSelect.value = data.assigned_to ? String(data.assigned_to) : '';
+            }
             loadReplies(ticketId);
+            loadEvents(ticketId);
 
             if (editMode) {
                 showTicketEdit();
@@ -609,5 +672,6 @@
         }
     });
 
+    loadStaff();
     refreshAll().catch((error) => showToast(error.message || 'Unable to load the dashboard.', 'error'));
 })();
